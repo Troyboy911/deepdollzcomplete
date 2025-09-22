@@ -1,0 +1,289 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String   @id @default(cuid())
+  email         String   @unique
+  name          String?
+  role          UserRole @default(VIEWER)
+  status        UserStatus @default(ACTIVE)
+  emailVerified DateTime?
+  image         String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  
+  // Relations
+  creator       Creator?
+  subscriptions Subscription[]
+  ppvOrders     PPVOrder[]
+  tipsGiven     Tip[] @relation("TipFrom")
+  tipsReceived  Tip[] @relation("TipTo")
+  customRequests RequestCustom[]
+  
+  @@index([email])
+}
+
+model Creator {
+  id           String        @id @default(cuid())
+  userId       String        @unique
+  displayName  String
+  bio          String?
+  avatar       String?
+  banner       String?
+  kycStatus    KycStatus     @default(PENDING)
+  earningsSplit Float        @default(0.8) // 80% to creator
+  socials      Json?         // { twitter, instagram, etc }
+  tierFlags    Json?         // { elitePass: true, etc }
+  geoBlocked   String[]      @default([]) // Country codes
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  
+  // Relations
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  posts        Post[]
+  subscriptions Subscription[] @relation("CreatorSubscriptions")
+  tips         Tip[]          @relation("TipTo")
+  customRequests RequestCustom[] @relation("CreatorRequests")
+  payoutStatements PayoutStatement[]
+  compliance   Compliance?
+  
+  @@index([userId])
+}
+
+model ModelAI {
+  id          String   @id @default(cuid())
+  displayName String
+  persona     String   // AI personality description
+  tags        String[]
+  thumbnail   String?
+  heroImage   String?
+  isActive    Boolean  @default(true)
+  priceToggles Json?   // { subscription: true, ppv: true }
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  posts       Post[] @relation("AIModelPosts")
+  
+  @@index([isActive])
+}
+
+model Post {
+  id          String      @id @default(cuid())
+  ownerType   OwnerType   @default(CREATOR)
+  ownerId     String      // Creator ID or ModelAI ID
+  visibility  Visibility  @default(FREE)
+  price       Float?      // For PPV posts
+  title       String
+  caption     String?
+  tags        String[]
+  media       Json[]      // Array of { url, type, thumbnail?, blurHash? }
+  likes       Int         @default(0)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  
+  // Relations
+  creator     Creator?    @relation(fields: [ownerId], references: [id])
+  modelAI     ModelAI?    @relation("AIModelPosts", fields: [ownerId], references: [id])
+  ppvOrders   PPVOrder[]
+  
+  @@index([ownerType, ownerId])
+  @@index([visibility])
+  @@index([createdAt])
+}
+
+model Subscription {
+  id            String           @id @default(cuid())
+  userId        String
+  creatorId     String
+  planId        String
+  status        SubscriptionStatus @default(ACTIVE)
+  ccbillSubRef  String?          // CCBill subscription reference
+  renewAt       DateTime?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+  
+  // Relations
+  user          User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  creator       Creator          @relation("CreatorSubscriptions", fields: [creatorId], references: [id], onDelete: Cascade)
+  
+  @@unique([userId, creatorId])
+  @@index([userId])
+  @@index([creatorId])
+}
+
+model PPVOrder {
+  id           String      @id @default(cuid())
+  userId       String
+  postId       String
+  amount       Float
+  ccbillTxnRef String?     // CCBill transaction reference
+  fulfilledAt  DateTime?
+  createdAt    DateTime    @default(now())
+  
+  // Relations
+  user         User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post         Post        @relation(fields: [postId], references: [id], onDelete: Cascade)
+  
+  @@index([userId])
+  @@index([postId])
+}
+
+model Tip {
+  id         String   @id @default(cuid())
+  fromUserId String
+  toCreatorId String
+  amount     Float
+  ccbillTxnRef String? // CCBill transaction reference
+  message    String?
+  createdAt  DateTime @default(now())
+  
+  // Relations
+  fromUser   User     @relation("TipFrom", fields: [fromUserId], references: [id], onDelete: Cascade)
+  toCreator  User     @relation("TipTo", fields: [toCreatorId], references: [id], onDelete: Cascade)
+  
+  @@index([fromUserId])
+  @@index([toCreatorId])
+}
+
+model RequestCustom {
+  id         String           @id @default(cuid())
+  userId     String
+  creatorId  String
+  status     RequestStatus    @default(PENDING)
+  price      Float
+  brief      String
+  deliverables Json           // Array of requested content types
+  deadline   DateTime?
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+  
+  // Relations
+  user       User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  creator    Creator         @relation("CreatorRequests", fields: [creatorId], references: [id], onDelete: Cascade)
+  
+  @@index([userId])
+  @@index([creatorId])
+  @@index([status])
+}
+
+model PayoutStatement {
+  id          String        @id @default(cuid())
+  creatorId   String
+  periodStart DateTime
+  periodEnd   DateTime
+  gross       Float
+  fees        Float
+  net         Float
+  status      PayoutStatus  @default(PENDING)
+  createdAt   DateTime      @default(now())
+  
+  // Relations
+  creator     Creator       @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  
+  @@index([creatorId])
+  @@index([status])
+}
+
+model Compliance {
+  id           String   @id @default(cuid())
+  creatorId    String   @unique
+  idDoc        String   // URL to ID document
+  releaseForm  String   // URL to model release form
+  checks       Json     // Verification results
+  reviewer     String?  // Admin who reviewed
+  verifiedAt   DateTime?
+  createdAt    DateTime @default(now())
+  
+  // Relations
+  creator      Creator  @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  
+  @@index([creatorId])
+}
+
+model JobQueue {
+  id        String    @id @default(cuid())
+  type      JobType
+  payload   Json
+  status    JobStatus @default(PENDING)
+  progress  Float     @default(0)
+  result    Json?
+  error     String?
+  logs      String[]  @default([])
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  
+  @@index([type])
+  @@index([status])
+}
+
+enum UserRole {
+  VIEWER
+  CREATOR
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  DELETED
+}
+
+enum KycStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum OwnerType {
+  CREATOR
+  MODEL_AI
+}
+
+enum Visibility {
+  FREE
+  SUBSCRIPTION
+  PPV
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  CANCELED
+  EXPIRED
+  PAST_DUE
+}
+
+enum RequestStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  DELIVERED
+}
+
+enum PayoutStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum JobType {
+  SCENE_RENDER
+  CONTENT_AUDIT
+  COMPLIANCE_SCAN
+  PRICE_OPTIMIZATION
+  SITEMAP_GENERATION
+}
+
+enum JobStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  CANCELLED
+}

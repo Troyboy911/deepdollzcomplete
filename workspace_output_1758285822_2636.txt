@@ -1,0 +1,5 @@
+./Deepdollz master plan.md
+./deepdollz_blueprint.docx
+./DeepDollz_Scene_Compiler.zip
+./deepdollz.png
+./todo.md

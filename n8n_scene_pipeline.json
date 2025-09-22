@@ -1,0 +1,79 @@
+{
+  "name": "DeepDollz Scene Pipeline (SFW)",
+  "nodes": [
+    {
+      "parameters": {
+        "url": "http://localhost:8080/api/scene/plan",
+        "options": {},
+        "jsonParameters": true,
+        "optionsJson": "",
+        "sendBody": true,
+        "bodyParametersJson": "{\"concept\": \"neon noir studio\", \"durationSec\": 60}"
+      },
+      "id": "Plan",
+      "name": "Plan",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        280,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "http://localhost:8080/api/scene/render",
+        "jsonParameters": true,
+        "sendBody": true,
+        "bodyParametersJson": "={ { \"spec\": $json[\"spec\"] } }"
+      },
+      "id": "Render",
+      "name": "Render",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        520,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "http://localhost:8080/api/scene/package",
+        "jsonParameters": true,
+        "sendBody": true,
+        "bodyParametersJson": "={ { \"spec\": $json[\"spec\"], \"renders\": $json[\"jobs\"] } }"
+      },
+      "id": "Package",
+      "name": "Package",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        760,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Plan": {
+      "main": [
+        [
+          {
+            "node": "Render",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Render": {
+      "main": [
+        [
+          {
+            "node": "Package",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

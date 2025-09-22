@@ -1,0 +1,64 @@
+version: '3.8'
+
+services:
+  web:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.web
+    ports:
+      - "3000:3000"
+    environment:
+      - DATABASE_URL=postgresql://postgres:password@db:5432/deepdollz
+      - REDIS_URL=redis://redis:6379
+      - S3_ENDPOINT=https://nyc3.digitaloceanspaces.com
+      - S3_REGION=nyc3
+      - SEARCH_URL=http://meilisearch:7700
+    depends_on:
+      - db
+      - redis
+      - meilisearch
+    volumes:
+      - ./apps/web:/app/apps/web
+      - ./packages:/app/packages
+
+  worker:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.worker
+    environment:
+      - DATABASE_URL=postgresql://postgres:password@db:5432/deepdollz
+      - REDIS_URL=redis://redis:6379
+      - S3_ENDPOINT=https://nyc3.digitaloceanspaces.com
+      - S3_REGION=nyc3
+    depends_on:
+      - db
+      - redis
+
+  db:
+    image: postgres:15-alpine
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=password
+      - POSTGRES_DB=deepdollz
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+  meilisearch:
+    image: getmeili/meilisearch:v1.6
+    ports:
+      - "7700:7700"
+    environment:
+      - MEILI_MASTER_KEY=masterKey
+    volumes:
+      - meilisearch_data:/meili_data
+
+volumes:
+  postgres_data:
+  meilisearch_data:
